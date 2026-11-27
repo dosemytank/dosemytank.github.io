@@ -265,6 +265,9 @@ KX.mineral = root => {
       m.fert ? h('p', { class: 'kx-hint' }, `${tl('Liczone przy podmianie {0}% wody co tydzień. Rośliny część pobiorą, więc wynik jest orientacyjny.', fnum(chg() * 100, 0))}`) : null].filter(Boolean)); // append() wypisałby null jako tekst „null”
     const Lf = kxNum(m, 'L', tl('Ile wody RO przygotowujesz'), tl('l'), { ph: String(defL), hint: m.L ? '' : `${tl('Jedna podmiana w Twoim akwarium: ok. {0} l', defL)}`, onInput: update, check: x => x > 2000 ? tl('Najwyżej 2000 l naraz') : '' });
     b1.append(Lf.el, h('div', { class: 'kg-kinds' }, kxChoice([10, 20, 40, 60, 100].map(v => [String(v), tl('{0} l', v)]), m.L, v => { m.L = v; save(); draw(); }, tl('Szybki wybór objętości'))));
+    // 8.6: objętość zbiornika – do przeliczenia soli i jonów na cały zbiornik (domyślnie z ustawień akwarium)
+    const Tf = kxNum(m, 'T', tl('Objętość zbiornika'), tl('l'), { ph: t.V > 0 ? String(t.V) : '', hint: m.T ? '' : t.V > 0 ? `${tl('Z ustawień akwarium: {0} l', t.V)}` : tl('Wpisz, żeby zobaczyć ilości na cały zbiornik'), onInput: update, check: x => x > 100000 ? tl('Za duża wartość') : '' });
+    b1.append(Tf.el);
     b2.append(h('div', { class: 'grid' }, kxNum(m, 'GH', tl('GH docelowe'), '°dH', { ph: String(hd[0]), onInput: update, check: x => x > 30 ? tl('Najwyżej ok. 30 °dH') : '' }).el,
       kxNum(m, 'KH', tl('KH docelowe'), '°dH', { ph: String(hd[1]), onInput: update, check: x => x > 20 ? tl('Najwyżej ok. 20 °dH') : '' }).el),
       h('div', { class: 'kg-kinds' }, kxChoice(KM_PRESET.map(([l, a, b]) => [l, `${l}: GH ${a} · KH ${b}`]), KM_PRESET.find(([, a, b]) => n2(m.GH) === a && n2(m.KH) === b)?.[0] || '', v => { const x = KM_PRESET.find(p => p[0] === v); m.GH = String(x[1]); m.KH = String(x[2]); save(); draw(); }, tl('Typowe twardości'))),
@@ -282,7 +285,10 @@ KX.mineral = root => {
     const NAMES = { Ca: tl('wapnia (gips, chlorek wapnia albo saletra wapniowa)'), Mg: tl('magnezu (siarczan albo chlorek magnezu)'), HCO3: tl('węglanów do KH (wodorowęglan potasu albo soda)') };
     if (M.missing.length) out.append(h('div', { class: 'kx-msg warn' }, `${tl('Brakuje źródła {0}. Zaznacz je w kroku 3 – bez tego woda nie będzie miała zadanego {1}.', kxAnd(M.missing.map(k => NAMES[k])), M.missing.includes('HCO3') && M.missing.length === 1 ? 'KH' : 'GH')}`));
     if (!M.items.length) { out.append(h('p', { class: 'kx-empty' }, M.GH === 0 && M.KH === 0 ? tl('Przy GH 0 i KH 0 nic nie dodajesz – to czysta woda RO.') : tl('Wybierz w kroku 3 sole do mineralizacji.'))); return; }
-    const tbl = list => h('table', { class: 'kx-t kn-t' }, h('tbody', {}, list.map(i => h('tr', {}, h('th', { scope: 'row' }, itName(i)), h('td', { class: 'num strong' }, gfmt(i.g) + ' g')))));
+    const Tw = n2(m.T) > 0 ? n2(m.T) : t.V > 0 ? t.V : 0, forT = Tw > 0 ? M.items.map(i => ({ ...i, g: i.g * Tw / 10 })) : []; // 8.6: to samo na cały zbiornik
+    const mass = mg => mg >= 1000 ? tl('{0} g', gfmt(mg / 1000)) : tl('{0} mg', gfmt(mg));
+    const tbl = list => h('table', { class: 'kx-t kn-t' }, Tw > 0 ? h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tl('Sól')), h('th', { scope: 'col' }, tl('{0} l', fnum(Lw, 0))), h('th', { scope: 'col' }, tl('Cały zbiornik ({0} l)', fnum(Tw, 0))))) : null,
+      h('tbody', {}, list.map((i, k) => h('tr', {}, h('th', { scope: 'row' }, itName(i)), h('td', { class: 'num strong' }, gfmt(i.g) + ' g'), Tw > 0 ? h('td', { class: 'num' }, gfmt(forT[k].g) + ' g') : null))));
     out.append(h('div', { class: 'kn-bottle' }, h('h3', {}, `${tl('Na {0} l wody RO dodaj', fnum(Lw, 0))}`), tbl(M.forL),
       h('p', { class: 'kx-note' }, `${tl('To ilości na całą porcję wody, nie dawka nawozu. Na każde 10 l: {0}.', M.items.map(i => `${itName(i)} ${gfmt(i.g)} g`).join(', '))}`)));
     // 7.12: na wierzchu to, co będzie w akwarium – z nawozem suma woda + nawóz, bez nawozu sama woda do podmian
@@ -299,8 +305,12 @@ KX.mineral = root => {
     if (M.tank && !withF) out.append(h('p', { class: 'kx-hint' }, `${tl('{0}: ten nawóz nie daje wapnia ani magnezu – woda bez zmian.', FW.name)}`));
     else if (m.fert && !FW) out.append(h('p', { class: 'kx-hint' }, tl('Wpisz, ile nawozu dajesz w tygodniu, żeby uwzględnić jego wapń i magnez.')));
     else if (m.fert && !(chg() > 0)) out.append(h('p', { class: 'kx-hint' }, tl('Bez podmian nie da się policzyć, ile Ca i Mg z nawozu zostaje w akwarium – wpisz podmianę w ustawieniach akwarium.')));
+    // 8.6: skład wody zawsze na wierzchu (wcześniej w zwijanej sekcji); z objętością zbiornika także ilość każdego jonu w całym zbiorniku
     const ions = X.ION_ORDER.filter(k => M.per10[k] > 0.05);
-    out.append(h('details', { class: 'kx-adv kn-more' }, h('summary', {}, tl('Skład wody w mg/l')), h('table', { class: 'kx-t small' }, h('tbody', {}, ions.map(k => h('tr', {}, h('th', { scope: 'row' }, ionL(k)), h('td', { class: 'num' }, tl('{0} mg/l', gfmt(M.per10[k])))))))));
+    out.append(h('div', { class: 'kn-comp' }, h('h3', { class: 'kn-title' }, tl('Skład wody po mineralizacji')),
+      h('table', { class: 'kx-t small' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, tl('Jon')), h('th', { scope: 'col' }, tl('W wodzie')), Tw > 0 ? h('th', { scope: 'col' }, tl('Cały zbiornik ({0} l)', fnum(Tw, 0))) : null)),
+        h('tbody', {}, ions.map(k => h('tr', {}, h('th', { scope: 'row' }, ionL(k)), h('td', { class: 'num' }, tl('{0} mg/l', gfmt(M.per10[k]))), Tw > 0 ? h('td', { class: 'num' }, mass(M.per10[k] * Tw)) : null)))),
+      Tw > 0 ? h('p', { class: 'kx-note' }, tl('Ilość każdego jonu w całym zbiorniku, gdyby cała jego woda miała ten skład (np. przy zalewaniu nowego zbiornika wodą RO). Przy podmianie części wody stężenia w akwarium wyrównują się z tym, co zostało.')) : null));
     out.append(...M.warn.map(w => h('div', { class: 'kx-msg warn' }, w)));
     // 7.12: instrukcja dla początkującego – kolejność zależy od wybranych soli
     const gyp = M.items.find(i => i.mat === 'CaSO4'), rest = M.forL.filter(i => i.mat !== 'CaSO4'), small = M.forL.some(i => i.g < 1);
